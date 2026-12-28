@@ -8,54 +8,43 @@ A PWA to run CodeZen's February 2027 hackathon: registration, QR passes, attenda
 
 ```mermaid
 flowchart TB
-  subgraph Clients["PWA clients (Next.js)"]
-    P["Participant<br/>pass, team, schedule, help"]
-    V["Volunteer<br/>QR scanner"]
-    C["Coordinator<br/>room, rests, duty"]
-    J["Judge<br/>scoring"]
-    A["Organiser<br/>dashboard, rooms, duty rota"]
+  A["<b>Admin</b><br/>sees everyone"]
+  C["<b>Coordinator / mentor</b><br/>own room, on duty only"]
+  V["<b>Volunteer</b><br/>own checkpoint only"]
+  J["<b>Judge</b><br/>assigned teams only"]
+  P["<b>Participant</b><br/>own team only"]
+
+  APP["<b>Hackathon HQ app (PWA)</b><br/>Next.js on Vercel, one set of screens per role"]
+
+  A -->|"rooms, rota, announcements"| APP
+  C -->|"rests, alarm, handover"| APP
+  V -->|"scans QR passes"| APP
+  J -->|"scores"| APP
+  P -->|"pass, schedule, help"| APP
+
+  subgraph Features["What the system does"]
+    direction LR
+    F1["<b>Attendance</b><br/>signed QR, works offline"]
+    F2["<b>Rooms</b><br/>allotment by capacity"]
+    F3["<b>Rests</b><br/>2-hour limit, gap, override"]
+    F4["<b>Duty rotation</b><br/>rota, check-in, handover"]
+    F5["<b>Event</b><br/>timer, schedule, help, judging"]
   end
 
-  subgraph Offline["On the device"]
-    SW["Service worker<br/>cached screens"]
-    Q["Offline scan queue<br/>IndexedDB"]
-  end
-
-  subgraph Vercel["Vercel"]
-    CDN["CDN<br/>static screens"]
-    API["API routes<br/>scans, rooms, duty, announcements, time"]
-    M["Domain modules<br/>passes, attendance, rooms, rests, duty, schedule, judging"]
-  end
+  APP --> Features
+  Features --> RULES
 
   subgraph Supabase["Supabase"]
-    AUTH["Auth<br/>login and roles"]
-    DB[("Postgres<br/>tables, row security, functions")]
-    CRON["Minute check<br/>overdue rests, missed duty"]
-    RT["Realtime<br/>shared and personal channels"]
+    RULES["<b>Login and access rules</b><br/>every request is checked by role"]
+    DB[("<b>Postgres database</b>")]
+    CRON["<b>Check every minute</b><br/>overdue rests, missed duty"]
+    RT["<b>Live alerts</b><br/>shared and personal channels"]
+    RULES --> DB
+    CRON --> DB
+    DB --> RT
   end
 
-  P --> CDN
-  V --> CDN
-  J --> CDN
-  C --> CDN
-  A --> CDN
-  P --- SW
-  V --> Q
-  Q -->|"batch sync"| API
-  P --> AUTH
-  V --> AUTH
-  A --> API
-  J -->|"scores"| DB
-  C -->|"rests, duty check-in"| DB
-  CRON --> DB
-  P -->|"own data only"| DB
-  API --> M
-  M --> DB
-  DB -->|"announcements and alerts"| RT
-  RT --> P
-  RT --> V
-  RT --> C
-  RT --> A
+  RT -.->|"announcements, rest alarms, duty reminders"| APP
 ```
 
 | Layer | Choice | Why |
@@ -79,7 +68,7 @@ flowchart TB
 | Duty rotation | Fair rota, check-in, handover, swaps | `modules/duty`, `app/api/duty/generate` | 1 |
 | Announcements | Instant message to every open app | `app/api/announcements` | 1 |
 | Organiser dashboard | Headcount, rooms, open issues | `app/(admin)/admin` | 1 |
-| Help desk | Teams raise a ticket, a volunteer picks it up | `app/(participant)/help` | 2 |
+| Help desk | Teams raise a ticket, their room's coordinator picks it up. Emergencies also alert admins | `app/(participant)/help` | 2 |
 | Submissions and judging | Project links, scores, ranking | `modules/judging`, `app/(judge)/judging` | 2 |
 | Certificates | Generated from attendance records | not started | 3 |
 
