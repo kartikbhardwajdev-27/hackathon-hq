@@ -1,6 +1,6 @@
 # Hackathon HQ
 
-A PWA to run CodeZen's February 2027 hackathon: registration, QR passes, attendance, room allotment, timers, breaks, announcements, help desk and judging. Designed for **1500+ participants**, with a load target of 2000.
+A PWA to run CodeZen's February 2027 hackathon: registration, QR passes, attendance, room allotment, timers, breaks, rest periods, duty rotation, announcements, help desk and judging. Designed for **1500+ participants**, with a load target of 2000.
 
 **Status:** architecture stage. The database schema and core logic are in place. The screens are placeholders.
 
@@ -11,8 +11,9 @@ flowchart TB
   subgraph Clients["PWA clients (Next.js)"]
     P["Participant<br/>pass, team, schedule, help"]
     V["Volunteer<br/>QR scanner"]
+    C["Coordinator<br/>room, rests, duty"]
     J["Judge<br/>scoring"]
-    A["Organiser<br/>dashboard, rooms, announcements"]
+    A["Organiser<br/>dashboard, rooms, duty rota"]
   end
 
   subgraph Offline["On the device"]
@@ -22,19 +23,21 @@ flowchart TB
 
   subgraph Vercel["Vercel"]
     CDN["CDN<br/>static screens"]
-    API["API routes<br/>scans, rooms, announcements, time"]
-    M["Domain modules<br/>passes, attendance, rooms, schedule, judging"]
+    API["API routes<br/>scans, rooms, duty, announcements, time"]
+    M["Domain modules<br/>passes, attendance, rooms, rests, duty, schedule, judging"]
   end
 
   subgraph Supabase["Supabase"]
     AUTH["Auth<br/>login and roles"]
     DB[("Postgres<br/>tables, row security, functions")]
-    RT["Realtime<br/>one shared live channel"]
+    CRON["Minute check<br/>overdue rests, missed duty"]
+    RT["Realtime<br/>shared and personal channels"]
   end
 
   P --> CDN
   V --> CDN
   J --> CDN
+  C --> CDN
   A --> CDN
   P --- SW
   V --> Q
@@ -43,12 +46,15 @@ flowchart TB
   V --> AUTH
   A --> API
   J -->|"scores"| DB
+  C -->|"rests, duty check-in"| DB
+  CRON --> DB
   P -->|"own data only"| DB
   API --> M
   M --> DB
-  DB -->|"announcement or schedule change"| RT
+  DB -->|"announcements and alerts"| RT
   RT --> P
   RT --> V
+  RT --> C
   RT --> A
 ```
 
@@ -57,7 +63,7 @@ flowchart TB
 | App | Next.js PWA, TypeScript | One codebase for phones and laptops, no app store |
 | Hosting | Vercel | Static screens come from a CDN, API routes scale out |
 | Database | Supabase Postgres | Relational data, with access rules enforced in the database |
-| Login | Supabase Auth | Four roles: participant, volunteer, judge, admin |
+| Login | Supabase Auth | Five roles: participant, volunteer, judge, coordinator, admin |
 | Live updates | Supabase Realtime | Pushes announcements without polling |
 
 ## Modules
@@ -69,6 +75,8 @@ flowchart TB
 | Attendance | Gate, room and meal scans, both in and out | `modules/attendance`, `app/api/scans/sync` | 1 |
 | Room allotment | Fits whole teams into rooms by capacity | `modules/rooms`, `app/api/rooms/allocate` | 1 |
 | Time and breaks | Event timer, schedule, list of people outside for too long | `modules/schedule`, `app/api/time` | 1 |
+| Rest periods | 2-hour limit, gap between rests, overdue alerts, team alarm | `modules/rests`, `supabase/migrations/0004_rest_and_duty.sql` | 1 |
+| Duty rotation | Fair rota, check-in, handover, swaps | `modules/duty`, `app/api/duty/generate` | 1 |
 | Announcements | Instant message to every open app | `app/api/announcements` | 1 |
 | Organiser dashboard | Headcount, rooms, open issues | `app/(admin)/admin` | 1 |
 | Help desk | Teams raise a ticket, a volunteer picks it up | `app/(participant)/help` | 2 |
@@ -92,6 +100,18 @@ flowchart TB
 1. Scanning out at a gate starts the break. Scanning in ends it.
 2. The `participants_outside` view shows who is outside and for how long.
 
+**Rest**
+1. The coordinator on duty in the room logs the rest. The database checks the first-rest time, the gap and the room.
+2. The student gets a reminder at 1h45.
+3. At 2 hours the coordinator is notified and presses the alarm, which rings the whole team.
+4. If it is still open 15 minutes later, the admins are told.
+
+**Duty rotation**
+1. An admin generates a rota with equal hours and guaranteed breaks.
+2. A coordinator checks in and gains access to that room only.
+3. They can hand over only after the replacement has checked in. Their access then ends.
+4. If nobody checks in within 10 minutes, the admins are told.
+
 **Timer**
 1. The server stores only start and end times.
 2. Each phone corrects its clock once using `/api/time`, then counts down by itself.
@@ -110,13 +130,21 @@ flowchart TB
 
 Working, limits and the load test plan: [docs/scaling.md](docs/scaling.md).
 
-## Security
+## Who can access what
 
-- Row-level security on every table. Participants see only their own team's data.
-- Volunteers can scan, judges can score, and only admins can change rooms, the schedule or announcements.
-- The pass-signing private key stays on the server. Scanners hold only the public key.
-- The QR contains an ID and a signature, with no name, phone number or email.
-- Room changes and announcements are written to `audit_log`.
+| Role | Can see | Can do |
+|---|---|---|
+| Admin | Everyone and everything | Manage the event. Cannot edit past rests, scans, scores or history |
+| Coordinator, mentor, teacher | The room they are on duty in, only during that duty | Log rests, ring the alarm, handle tickets, hand over |
+| Volunteer | Their own shifts and checkpoint | Scan passes, search a name at the gate |
+| Judge | The teams assigned to them | Score those teams |
+| Participant | Their own team | Submit, ask for help, see their own rest |
+
+- These rules are enforced by the database on every request, so changing the app or calling the API directly does not bypass them.
+- The pass-signing private key stays on the server. The QR holds only an ID and a signature.
+- Role, duty, room and settings changes are written to `audit_log`.
+
+Risks we planned for, and decisions still open: [docs/blind-spots.md](docs/blind-spots.md).
 
 ## Folder structure
 
@@ -127,7 +155,7 @@ lib/          Supabase clients
 public/       service worker
 supabase/     database migrations
 tests/        unit, database and load tests
-docs/         scaling notes
+docs/         scaling and blind spots
 ```
 
 ## Run locally
@@ -144,6 +172,6 @@ npm test
 | When | Goal |
 |---|---|
 | Early January | Login, participant import, QR passes, scanner |
-| Mid January | Rooms, schedule, timer, announcements, dashboard |
-| Late January | Help desk, judging, load test with 2000 simulated users |
+| Mid January | Rooms, rests, duty rotation, schedule, timer, announcements, dashboard |
+| Late January | Help desk, judging, push notifications, security review, load test with 2000 simulated users |
 | Early February | Trial run on campus Wi-Fi with real volunteers, then freeze features |

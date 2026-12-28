@@ -4,13 +4,16 @@ import type { Scan, ScanResult } from "./types";
 
 const DB_NAME = "hackathon-hq";
 const STORE = "scans";
+const REJECTED = "rejected"; // refused by the server, kept for an admin to review
 const BATCH_SIZE = 100;
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () =>
+    request.onupgradeneeded = () => {
       request.result.createObjectStore(STORE, { keyPath: "id" });
+      request.result.createObjectStore(REJECTED, { keyPath: "id" });
+    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
@@ -18,13 +21,13 @@ function openDb(): Promise<IDBDatabase> {
 
 async function run<T>(
   mode: IDBTransactionMode,
-  action: (store: IDBObjectStore) => IDBRequest<T> | void,
+  action: (store: IDBObjectStore, rejected: IDBObjectStore) => IDBRequest<T> | void,
 ): Promise<T | undefined> {
   const db = await openDb();
   try {
     return await new Promise((resolve, reject) => {
-      const transaction = db.transaction(STORE, mode);
-      const request = action(transaction.objectStore(STORE));
+      const transaction = db.transaction([STORE, REJECTED], mode);
+      const request = action(transaction.objectStore(STORE), transaction.objectStore(REJECTED));
       transaction.oncomplete = () => resolve(request ? request.result : undefined);
       transaction.onerror = () => reject(transaction.error);
       transaction.onabort = () => reject(transaction.error);
@@ -61,8 +64,13 @@ export async function syncScans(accessToken: string): Promise<ScanResult[]> {
   if (!response.ok) throw new Error(`Sync failed (${response.status}), scans kept on device`);
 
   const { results } = (await response.json()) as { results: ScanResult[] };
-  await run("readwrite", (store) => {
-    for (const result of results) store.delete(result.scan_id);
+  await run("readwrite", (store, rejected) => {
+    for (const { scan_id, status } of results) {
+      if (status === "unknown" || status === "not_allowed") {
+        rejected.put({ ...batch.find((scan) => scan.id === scan_id), status });
+      }
+      store.delete(scan_id);
+    }
   });
   return results;
 }

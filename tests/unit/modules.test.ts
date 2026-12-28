@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { buildRota } from "@/modules/duty/rota";
 import { rankTeams } from "@/modules/judging/ranking";
 import { signPass, verifyPass } from "@/modules/passes/pass-token";
 import { allocateRooms } from "@/modules/rooms/allocate";
@@ -20,6 +21,35 @@ test("1500 people in 375 teams fit into 38 rooms of 40 without overfilling", () 
 test("a team that fits nowhere is reported", () => {
   const plan = allocateRooms([{ id: "big", size: 5 }], [{ id: "r", capacity: 4 }]);
   expect(plan).toEqual({ assignments: [], unplaced: ["big"] });
+});
+
+const rota = (people: number) =>
+  buildRota({
+    people: Array.from({ length: people }, (_, i) => `p${i}`),
+    rooms: Array.from({ length: 38 }, (_, i) => `r${i}`),
+    startsAt: "2027-02-01T10:00:00Z",
+    endsAt: "2027-02-02T10:00:00Z",
+    shiftHours: 4,
+    breakHours: 4,
+  });
+
+test("76 coordinators cover 38 rooms for 24 hours, equally and with breaks", () => {
+  const { shifts, uncovered } = rota(76);
+  expect(uncovered).toEqual([]);
+  expect(shifts).toHaveLength(38 * 6);
+  for (let i = 0; i < 76; i++) {
+    const mine = shifts.filter((s) => s.user_id === `p${i}`);
+    expect(mine).toHaveLength(3);
+    for (let j = 1; j < mine.length; j++) {
+      const gap = Date.parse(mine[j].starts_at) - Date.parse(mine[j - 1].ends_at);
+      expect(gap).toBeGreaterThanOrEqual(4 * 3_600_000);
+      expect(mine[j].room_id).not.toBe(mine[j - 1].room_id);
+    }
+  }
+});
+
+test("a rota with too few coordinators reports the empty slots", () => {
+  expect(rota(75).uncovered.length).toBeGreaterThan(0);
 });
 
 test("a real pass verifies, and an edited or foreign one does not", async () => {

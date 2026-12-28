@@ -8,5 +8,5 @@ export type Scan = {
 
 export type ScanResult = {
   scan_id: string;
-  status: "recorded" | "already_synced" | "duplicate_meal" | "unknown";
+  status: "recorded" | "already_synced" | "duplicate_meal" | "unknown" | "not_allowed";
 };

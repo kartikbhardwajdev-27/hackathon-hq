@@ -33,7 +33,7 @@ Sources: [Realtime limits](https://supabase.com/docs/guides/realtime/limits), [A
 
 ## Rules for the code
 
-1. Use one live channel, `event:live`. Do not subscribe to table changes per user.
+1. Use one shared live channel, `event:live`, plus one personal channel for each user's alerts. Do not subscribe to table changes per user.
 2. Leave at least 2 seconds between announcements. We count each delivery as one message, so one announcement uses up to 2000 of the 2500 per second.
 3. Never send timer ticks. Send the end time once.
 4. Scanners sync in batches of up to 100.

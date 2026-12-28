@@ -1,7 +1,9 @@
 -- Operations that must be all-or-nothing, or safe to retry
 
 -- Saves a batch of scans. Returns one status per scan:
--- recorded, already_synced, duplicate_meal or unknown.
+-- recorded, already_synced, duplicate_meal, unknown or not_allowed.
+-- Duty is checked at the time of the scan, because an offline scan can arrive
+-- after the volunteer's shift has ended.
 create function record_scans(batch jsonb)
 returns table (scan_id uuid, status text)
 language plpgsql security definer set search_path = public as $$
@@ -9,7 +11,7 @@ declare
   item record;
   cp_kind checkpoint_kind;
 begin
-  if not is_staff() then
+  if my_role() is null or my_role() not in ('volunteer', 'coordinator', 'admin') then
     raise exception 'Only staff can record scans' using errcode = '42501';
   end if;
   if jsonb_array_length(batch) > 100 then
@@ -27,6 +29,13 @@ begin
     if cp_kind is null
        or not exists (select 1 from participants p where p.id = item.participant_id) then
       status := 'unknown';
+    elsif item.scanned_at > now() + interval '5 minutes' or not (is_admin() or exists (
+        select 1 from duty_shifts d
+        join checkpoints c on c.id = d.checkpoint_id or c.room_id = d.room_id
+        where d.user_id = auth.uid() and c.id = item.checkpoint_id
+          and item.scanned_at between d.starts_at - interval '15 minutes'
+                                  and d.ends_at + interval '1 hour')) then
+      status := 'not_allowed';
     else
       insert into scans (id, participant_id, checkpoint_id, kind, direction, scanned_at, scanned_by)
       values (item.id, item.participant_id, item.checkpoint_id, cp_kind,

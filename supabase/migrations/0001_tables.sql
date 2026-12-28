@@ -1,6 +1,9 @@
 -- Core tables
 
-create type app_role as enum ('participant', 'volunteer', 'judge', 'admin');
+create extension if not exists btree_gist;
+
+-- "coordinator" covers mentors, teachers and room in-charges.
+create type app_role as enum ('participant', 'volunteer', 'judge', 'coordinator', 'admin');
 create type checkpoint_kind as enum ('gate', 'room', 'meal');
 create type scan_direction as enum ('in', 'out');
 create type schedule_kind as enum ('ceremony', 'hacking', 'break', 'meal', 'judging');
@@ -88,6 +91,7 @@ create table help_tickets (
   id uuid primary key default gen_random_uuid(),
   team_id uuid not null references teams (id) on delete cascade,
   message text not null,
+  is_emergency boolean not null default false,
   status ticket_status not null default 'open',
   assigned_to uuid references auth.users (id) on delete set null,
   created_at timestamptz not null default now()
@@ -107,6 +111,78 @@ create table scores (
   points int not null check (points between 0 and 10),
   primary key (team_id, judge_id, criterion)
 );
+
+-- A judge sees and scores only the teams assigned here.
+create table judge_assignments (
+  judge_id uuid not null references auth.users (id) on delete cascade,
+  team_id uuid not null references teams (id) on delete cascade,
+  primary key (judge_id, team_id)
+);
+
+-- One row. Organisers can change every rule without a code change.
+create table event_settings (
+  id boolean primary key default true check (id),
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  submissions_close_at timestamptz not null,
+  first_rest_after interval not null default '3 hours',
+  max_rest interval not null default '2 hours',
+  rest_gap interval not null default '3 hours',
+  rest_warning interval not null default '15 minutes',
+  escalate_after interval not null default '15 minutes',
+  min_team_awake int not null default 0 check (min_team_awake >= 0),
+  check (ends_at > starts_at)
+);
+
+-- Who is in charge of which room or checkpoint, and when.
+create table duty_shifts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references profiles (id) on delete cascade,
+  room_id uuid references rooms (id) on delete cascade,
+  checkpoint_id uuid references checkpoints (id) on delete cascade,
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  checked_in_at timestamptz,
+  ended_at timestamptz,
+  handover_note text,
+  offered_to uuid references profiles (id) on delete set null,
+  reminded_at timestamptz,
+  missed_alert_at timestamptz,
+  check (ends_at > starts_at),
+  check (num_nonnulls(room_id, checkpoint_id) = 1),
+  -- Nobody can be on two duties at once.
+  exclude using gist (user_id with =, tstzrange(starts_at, ends_at) with &&)
+);
+create index duty_shifts_room_idx on duty_shifts (room_id, starts_at);
+
+create table rests (
+  id uuid primary key default gen_random_uuid(),
+  participant_id uuid not null references participants (id) on delete cascade,
+  room_id uuid not null references rooms (id) on delete restrict,
+  started_at timestamptz not null default now(),
+  due_at timestamptz not null,
+  ended_at timestamptz,
+  started_by uuid references auth.users (id) on delete set null,
+  ended_by uuid references auth.users (id) on delete set null,
+  override_reason text, -- set only when a rule was bypassed, such as illness
+  warned_at timestamptz,
+  overdue_at timestamptz,
+  alarmed_at timestamptz,
+  escalated_at timestamptz
+);
+create unique index rests_one_open_each on rests (participant_id) where ended_at is null;
+create index rests_room_idx on rests (room_id) where ended_at is null;
+
+create table notifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  kind text not null,
+  title text not null,
+  body text not null,
+  created_at timestamptz not null default now(),
+  read_at timestamptz
+);
+create index notifications_user_idx on notifications (user_id, created_at desc);
 
 create table audit_log (
   id bigint generated always as identity primary key,
