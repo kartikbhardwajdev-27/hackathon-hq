@@ -101,25 +101,21 @@ from (
 join participants p on p.id = latest.participant_id
 where latest.direction = 'out';
 
--- Push announcements and schedule changes to every open app.
-create function push_live() returns trigger
-language plpgsql security definer set search_path = public as $$
-begin
-  perform realtime.send(
-    to_jsonb(case when tg_op = 'DELETE' then old else new end),
-    tg_table_name || '.' || lower(tg_op), 'event:live', true);
-  if tg_table_name = 'announcements' then
-    insert into audit_log (actor, action, detail)
-      values (auth.uid(), 'announcement.' || lower(tg_op),
-              to_jsonb(case when tg_op = 'DELETE' then old else new end));
-  end if;
-  return null;
-end $$;
-
-create trigger announcements_live after insert or update or delete on announcements
-  for each row execute function push_live();
-create trigger schedule_live after insert or update or delete on schedule_items
-  for each row execute function push_live();
+-- The shared feed for every phone. Anyone can read it, so it holds no personal
+-- data: a team alarm is only the team's ID.
+create function public_feed() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'announcements', coalesce((select jsonb_agg(x) from (
+      select id, title, body, created_at from announcements
+      order by created_at desc limit 20) x), '[]'),
+    'schedule', coalesce((select jsonb_agg(x order by x.starts_at) from (
+      select id, title, kind, starts_at, ends_at from schedule_items) x), '[]'),
+    'alarmed_teams', coalesce((select jsonb_agg(distinct p.team_id)
+      from rests r join participants p on p.id = r.participant_id
+      where r.ended_at is null and r.alarmed_at is not null and p.team_id is not null), '[]'),
+    'next_check_seconds', coalesce((select feed_seconds from event_settings), 60));
+$$;
 
 revoke execute on function record_scans(jsonb), apply_room_plan(jsonb) from public, anon;
 grant execute on function record_scans(jsonb), apply_room_plan(jsonb) to authenticated;

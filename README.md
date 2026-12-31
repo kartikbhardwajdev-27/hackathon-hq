@@ -1,6 +1,6 @@
 # Hackathon HQ
 
-A PWA to run CodeZen's February 2027 hackathon: registration, QR passes, attendance, room allotment, timers, breaks, rest periods, duty rotation, announcements, help desk and judging. Designed for **1500+ participants**, with a load target of 2000.
+A PWA to run CodeZen's February 2027 hackathon: registration, QR passes, attendance, room allotment, timers, breaks, rest periods, duty rotation, announcements, help desk and judging. Designed for **1500+ participants**, with a load target of 2000, on the **free plans** of Supabase and Vercel.
 
 **Status:** architecture stage. The database schema and core logic are in place. The screens are placeholders.
 
@@ -38,13 +38,16 @@ flowchart TB
     RULES["<b>Login and access rules</b><br/>every request is checked by role"]
     DB[("<b>Postgres database</b>")]
     CRON["<b>Check every minute</b><br/>overdue rests, missed duty"]
-    RT["<b>Live alerts</b><br/>shared and personal channels"]
+    RT["<b>Live alerts</b><br/>staff only, under 200 connections"]
     RULES --> DB
     CRON --> DB
     DB --> RT
   end
 
-  RT -.->|"announcements, rest alarms, duty reminders"| APP
+  FEED["<b>Shared feed</b><br/>one copy on Vercel for 1500+ phones"]
+  DB -->|"asked about twice a minute"| FEED
+  RT -.->|"instant: overdue rests, duty, emergencies"| APP
+  FEED -.->|"every minute: announcements, schedule, team alarms"| APP
 ```
 
 | Layer | Choice | Why |
@@ -52,8 +55,9 @@ flowchart TB
 | App | Next.js PWA, TypeScript | One codebase for phones and laptops, no app store |
 | Hosting | Vercel | Static screens come from a CDN, API routes scale out |
 | Database | Supabase Postgres | Relational data, with access rules enforced in the database |
-| Login | Supabase Auth | Five roles: participant, volunteer, judge, coordinator, admin |
-| Live updates | Supabase Realtime | Pushes announcements without polling |
+| Login | Supabase Auth with Google | No paid email needed. Five roles: participant, volunteer, judge, coordinator, admin |
+| Staff alerts | Supabase Realtime | Instant, for about 100 staff. The free plan allows 200 connections |
+| Participant updates | Shared feed on Vercel's CDN | 1500+ phones cost Supabase about 2 requests a minute |
 
 ## Modules
 
@@ -66,7 +70,7 @@ flowchart TB
 | Time and breaks | Event timer, schedule, list of people outside for too long | `modules/schedule`, `app/api/time` | 1 |
 | Rest periods | 2-hour limit, gap between rests, overdue alerts, team alarm | `modules/rests`, `supabase/migrations/0004_rest_and_duty.sql` | 1 |
 | Duty rotation | Fair rota, check-in, handover, swaps | `modules/duty`, `app/api/duty/generate` | 1 |
-| Announcements | Instant message to every open app | `app/api/announcements` | 1 |
+| Announcements | Reach every open app in about 1 to 2 minutes | `app/api/announcements`, `app/api/feed`, `lib/feed.ts` | 1 |
 | Organiser dashboard | Headcount, rooms, open issues | `app/(admin)/admin` | 1 |
 | Help desk | Teams raise a ticket, their room's coordinator picks it up. Emergencies also alert admins | `app/(participant)/help` | 2 |
 | Submissions and judging | Project links, scores, ranking | `modules/judging`, `app/(judge)/judging` | 2 |
@@ -91,8 +95,8 @@ flowchart TB
 
 **Rest**
 1. The coordinator on duty in the room logs the rest. The database checks the first-rest time, the gap and the room.
-2. The student gets a reminder at 1h45.
-3. At 2 hours the coordinator is notified and presses the alarm, which rings the whole team.
+2. The student's open app counts down by itself and reminds them at 1h45.
+3. At 2 hours the coordinator is notified instantly and presses the alarm. Teammates' open apps ring within about 1 to 2 minutes.
 4. If it is still open 15 minutes later, the admins are told.
 
 **Duty rotation**
@@ -105,15 +109,17 @@ flowchart TB
 1. The server stores only start and end times.
 2. Each phone corrects its clock once using `/api/time`, then counts down by itself.
 
-## Handling 1500+ participants
+## Handling 1500+ participants on free plans
 
 | Risk | Design answer |
 |---|---|
 | Everyone arrives in the same hour | 10 scanners at about 6 seconds per scan clear 1500 people in about 15 minutes |
 | Campus Wi-Fi fails at the gate | Scanning works offline and syncs later |
-| Campus Wi-Fi gives everyone one IP address, so login limits block people | Participants log in before event day, and the per-IP limits are raised in Supabase |
-| 1500 open live connections | Supabase Pro allows 10,000. The free plan allows only 200 |
-| An announcement reaches 2000 phones at once | One shared channel, with sends spaced 2 seconds apart |
+| Campus Wi-Fi gives everyone one IP address, so login limits block people | Everyone logs in with Google before event day and stays logged in |
+| The free plan allows only 200 live connections | Only staff connect live. Participants read a shared feed |
+| 1500 phones checking for updates | Vercel's CDN answers them, and phones check only while on screen |
+| Vercel's free limit of 1,000,000 requests a month | About 500,000 expected. Admins can slow the checks during the event |
+| No automatic backups on the free plan | Export before the event and every 3 hours during it |
 | A timer update every second for everyone | Never sent. Phones count down locally |
 | The same meal claimed twice | A unique index in Postgres allows one meal scan per person |
 

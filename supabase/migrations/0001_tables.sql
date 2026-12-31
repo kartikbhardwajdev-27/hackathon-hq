@@ -130,6 +130,7 @@ create table event_settings (
   rest_gap interval not null default '3 hours',
   rest_warning interval not null default '15 minutes',
   escalate_after interval not null default '15 minutes',
+  feed_seconds int not null default 60 check (feed_seconds between 15 and 600),
   min_team_awake int not null default 0 check (min_team_awake >= 0),
   check (ends_at > starts_at)
 );

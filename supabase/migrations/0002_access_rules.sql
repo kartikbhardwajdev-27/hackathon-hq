@@ -133,9 +133,11 @@ create policy judge_scores on scores for all to authenticated
   using (judge_id = (select auth.uid()) and team_id in (select my_judged_team_ids()))
   with check (judge_id = (select auth.uid()) and team_id in (select my_judged_team_ids()));
 
--- Live channels: the shared one, and a private one per person.
+-- Live connections are for staff only, because the free plan allows 200.
+-- Each person can listen only to their own alerts.
 create policy listen_live on realtime.messages for select to authenticated
-  using (realtime.topic() in ('event:live', 'user:' || (select auth.uid())::text));
+  using (realtime.topic() = 'user:' || (select auth.uid())::text
+         and (select my_role()) in ('volunteer', 'coordinator', 'admin'));
 
 -- Every new login starts as a participant. The role is never taken from what the
 -- user sends, and a person is linked to their registration only once their email

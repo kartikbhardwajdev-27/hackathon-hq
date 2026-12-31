@@ -8,8 +8,11 @@ declare u uuid;
 begin
   for u in select distinct x from unnest(users) x where x is not null loop
     insert into notifications (user_id, kind, title, body) values (u, kind, title, body);
-    perform realtime.send(jsonb_build_object('kind', kind, 'title', title, 'body', body),
-                          'notification', 'user:' || u, true);
+    -- Only staff have a live connection. Everyone else reads it when they open the app.
+    if (select role in ('volunteer', 'coordinator', 'admin') from profiles where id = u) then
+      perform realtime.send(jsonb_build_object('kind', kind, 'title', title, 'body', body),
+                            'notification', 'user:' || u, true);
+    end if;
   end loop;
 end $$;
 
@@ -124,7 +127,8 @@ begin
   return result;
 end $$;
 
--- The coordinator's alarm button: rings the whole team.
+-- The coordinator's alarm button. The team's ID then appears in the shared feed,
+-- and each teammate's open app rings.
 create function alarm_team(rest uuid) returns void
 language plpgsql security definer set search_path = public as $$
 declare
@@ -311,6 +315,8 @@ create trigger log_change after insert or update or delete on profiles
   for each row execute function log_change();
 create trigger log_change after insert or update or delete on duty_shifts
   for each row execute function log_change();
+create trigger log_change after insert or update or delete on announcements
+  for each row execute function log_change();
 create trigger log_change after insert or update or delete on event_settings
   for each row execute function log_change();
 create trigger log_change after insert or update or delete on judge_assignments
@@ -328,3 +334,6 @@ grant execute on function
   hand_over_duty(uuid, text), offer_shift(uuid, uuid), accept_shift(uuid), my_colleagues(),
   find_participant(text)
 to authenticated;
+
+-- The only thing a visitor who is not logged in can call.
+grant execute on function public_feed() to anon, authenticated;

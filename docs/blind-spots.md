@@ -26,7 +26,7 @@ No system is impossible to hack. These rules block the likely attacks, and a sec
 
 | What could go wrong | Answer | Status |
 |---|---|---|
-| Rest goes beyond 2 hours | Student warned at 1h45. At 2h the student and the coordinator are alerted | Rule built |
+| Rest goes beyond 2 hours | The student's open app warns at 1h45. At 2h the coordinator is alerted instantly | Rule built |
 | The coordinator ignores the alert | Admins are alerted 15 minutes later | Rule built |
 | Nobody is on duty in that room | The alert goes straight to admins | Rule built |
 | The coordinator changes during someone's rest | The rest stays with the room, so the next coordinator sees it | Rule built |
@@ -66,6 +66,8 @@ No system is impossible to hack. These rules block the likely attacks, and a sec
 | Food allergies | Collected at registration, shown to the food team only | To build |
 | Late submissions | Locked by the server's clock at the deadline | Rule built |
 | Personal data kept forever | Consent at registration. Delete phones and emails after the event | To build |
+| The free plan runs out during the event | Usage is checked against `docs/scaling.md`, phones can be slowed down, and paper backups are ready | Rule built |
+| The free project pauses, or data is lost | Use it weekly. Export the database before and during the event | Team rule |
 | Supabase or internet is down | Printed room lists, duty rota and rest sheets | Team rule |
 
 ## Decisions for the head
@@ -74,7 +76,8 @@ No system is impossible to hack. These rules block the likely attacks, and a sec
 2. How long is the gap between rests? We assumed 3 hours.
 3. Must someone in each team stay awake?
 4. How many coordinators are available, and how long is a shift? We assumed 4 hours.
-5. What are the rules for minors, leaving at night and sleeping areas?
+5. If the load test fails on free plans, do we cut features or pay for one month of Supabase Pro?
+6. What are the rules for minors, leaving at night and sleeping areas?
 
 The first three are settings in `event_settings`, so changing them needs no new code.
 

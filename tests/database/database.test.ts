@@ -55,7 +55,7 @@ beforeEach(async () => {
     create function auth.uid() returns uuid language sql stable as
       $$ select nullif(current_setting('app.uid', true), '')::uuid $$;
     create table realtime.messages (payload jsonb, event text, topic text);
-    create function realtime.topic() returns text language sql as $$ select 'event:live' $$;
+    create function realtime.topic() returns text language sql as $$ select '' $$;
     create function realtime.send(p jsonb, e text, t text, private boolean) returns void
       language sql as $$ insert into realtime.messages values (p, e, t) $$;
     -- Same open defaults as Supabase, so the tests prove that the lock-down works.
@@ -342,9 +342,50 @@ describe("scans, rooms and live messages", () => {
     expect(await alerts(COORD_2)).toEqual([]);
   });
 
-  test("an announcement goes to the live channel", async () => {
+  test("the shared feed carries announcements and alarms, but no personal data", async () => {
     await as(ADMIN, "insert into announcements (title, body) values ('Lunch', 'Block B')");
-    const { rows } = await db.query("select event, topic from realtime.messages");
-    expect(rows).toEqual([{ event: "announcements.insert", topic: "event:live" }]);
+    const rest = await startRest(COORD_1, PERSON_A, null);
+    await as(COORD_1, "select alarm_team($1)", [rest]);
+
+    const readAsVisitor = async () => {
+      await db.exec("set role anon");
+      const { rows } = await db.query<{ feed: any }>("select public_feed() as feed");
+      await db.exec("reset role");
+      return rows[0].feed;
+    };
+    const feed = await readAsVisitor();
+    expect(feed.announcements).toMatchObject([{ title: "Lunch" }]);
+    expect(feed.alarmed_teams).toEqual([TEAM_A]);
+    expect(feed.next_check_seconds).toBe(60);
+    expect(JSON.stringify(feed)).not.toMatch(/Asha|Aman|example.com/);
+
+    await endRest(COORD_1, rest);
+    expect((await readAsVisitor()).alarmed_teams).toEqual([]);
+  });
+
+  test("only staff use live connections, and only for their own alerts", async () => {
+    await db.exec(`insert into realtime.messages values ('{}', 'x', 'x');
+      alter table realtime.messages enable row level security;
+      grant select on realtime.messages to authenticated`);
+    const canListen = async (user: string, topic: string) => {
+      await db.exec(`create or replace function realtime.topic() returns text
+        language sql as $$ select '${topic}' $$`);
+      return (await as(user, "select 1 from realtime.messages")).length > 0;
+    };
+    expect(await canListen(COORD_1, `user:${COORD_1}`)).toBe(true);
+    expect(await canListen(COORD_1, `user:${COORD_2}`)).toBe(false);
+    expect(await canListen(PLAYER_A, `user:${PLAYER_A}`)).toBe(false);
+    expect(await canListen(JUDGE, `user:${JUDGE}`)).toBe(false);
+  });
+
+  test("live messages are sent to staff only", async () => {
+    const rest = await startRest(COORD_1, PERSON_A);
+    await as(COORD_1, "select alarm_team($1)", [rest]);
+    await db.exec("update rests set due_at = now()");
+    await minuteCheck();
+    const { rows } = await db.query<{ topic: string }>("select distinct topic from realtime.messages");
+    // COORD_2 is included because their next duty is about to start.
+    expect(rows.map((row) => row.topic).sort()).toEqual([`user:${COORD_1}`, `user:${COORD_2}`]);
+    expect(await alerts(PLAYER_A2)).toEqual(["Rest time is over"]); // saved, but not sent live
   });
 });

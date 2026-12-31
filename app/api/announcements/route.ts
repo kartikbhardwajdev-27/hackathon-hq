@@ -1,6 +1,6 @@
 import { errorResponse, supabaseForRequest } from "@/lib/supabase/server";
 
-/** Saves an announcement. A database trigger then pushes it to every open app. */
+/** Saves an announcement. Every open app then finds it in the shared feed. */
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const title = typeof body?.title === "string" ? body.title.trim() : "";

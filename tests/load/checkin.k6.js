@@ -22,6 +22,7 @@ export const options = {
 
 export function openApp() {
   check(http.get(`${__ENV.BASE_URL}/schedule`), { "app opened": (r) => r.status === 200 });
+  check(http.get(`${__ENV.BASE_URL}/api/feed`), { "feed loaded": (r) => r.status === 200 });
 }
 
 function uuid() {
