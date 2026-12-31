@@ -1,30 +1,22 @@
-import Link from "next/link";
+"use client";
 
-const screens = [
-  ["/pass", "My pass"],
-  ["/team", "My team and room"],
-  ["/schedule", "Schedule and timer"],
-  ["/rest", "My rest"],
-  ["/help", "Help desk"],
-  ["/room", "My room (coordinators)"],
-  ["/duty", "My duty (coordinators and volunteers)"],
-  ["/scan", "Scanner (volunteers)"],
-  ["/judging", "Judging (judges)"],
-  ["/admin", "Dashboard (organisers)"],
-  ["/admin/duty", "Duty rota (organisers)"],
-] as const;
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+import { Loading } from "@/components/ui/load-state";
+import { homeFor } from "@/lib/navigation";
+import { useSession } from "@/modules/session/session";
 
-export default function Home() {
+/** Sends everyone to the right first screen for their role. */
+export default function StartPage() {
+  const session = useSession();
+  const router = useRouter();
+  useEffect(() => {
+    if (session.status === "signed-in") router.replace(homeFor(session.profile.role));
+    else if (session.status !== "loading") router.replace("/login");
+  }, [session, router]);
   return (
-    <main>
-      <h1>Hackathon HQ</h1>
-      <ul>
-        {screens.map(([href, label]) => (
-          <li key={href}>
-            <Link href={href}>{label}</Link>
-          </li>
-        ))}
-      </ul>
+    <main className="grid min-h-dvh place-items-center">
+      <Loading label="Opening Hackathon HQ" />
     </main>
   );
 }

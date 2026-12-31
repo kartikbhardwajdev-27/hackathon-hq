@@ -1,0 +1,18 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  // For testing on your own computer with Docker: npx supabase start
+  // The online project is set up by hand, as described in docs/setup.md.
+  "project_id": "hackathon-hq",
+  "db": { "major_version": 17 },
+  "auth": {
+    "site_url": "http://localhost:3000",
+    "additional_redirect_urls": ["http://localhost:3000/login"],
+    // 24 hours, so phones on one campus network do not all renew logins every hour.
+    "jwt_expiry": 86400,
+    "email": {
+      // Password logins exist only here, for the demo accounts. The real event
+      // uses Google, and its email logins are switched off.
+      "enable_confirmations": true
+    }
+  }
+}

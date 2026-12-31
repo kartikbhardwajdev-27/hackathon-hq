@@ -1,15 +1,17 @@
-import { supabaseForRequest } from "@/lib/supabase/server";
+import { supabaseFor } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
 /**
- * One public feed for all 1500+ phones: announcements, schedule and team alarms.
- * Vercel's CDN keeps each copy for 30 seconds, so Supabase is asked about twice
- * a minute however many phones are open. It must never hold personal data.
+ * One public feed for all 1500+ phones: event times, schedule, announcements and
+ * team alarms. Vercel's CDN keeps each copy for 30 seconds, so Supabase is asked
+ * about twice a minute however many phones are open. It must never hold personal
+ * data.
  */
 export async function GET() {
-  const { data, error } = await supabaseForRequest().rpc("public_feed");
+  const { data, error } = await supabaseFor().rpc("public_feed");
   if (error) {
+    console.error("public_feed failed", error);
     return Response.json(
       { error: "Feed unavailable" },
       { status: 503, headers: { "Cache-Control": "no-store" } },

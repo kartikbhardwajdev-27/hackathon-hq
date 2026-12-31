@@ -9,7 +9,7 @@ The free plan allows **200 live connections**, and we have 1500+ people. So only
 | Who | How updates arrive | Delay |
 |---|---|---|
 | Coordinators, volunteers, admins (about 100 people) | Live connection to Supabase | Instant |
-| Participants and judges (1500+) | One shared feed, copied by Vercel's CDN | Usually 1 to 2 minutes, while the app is open |
+| Participants and judges (1500+) | One shared feed, copied by Vercel's CDN | Usually within 2 minutes, while the app is open |
 
 1500 phones asking for the feed cost Supabase about 2 requests a minute, because the CDN answers the rest.
 
@@ -27,16 +27,23 @@ Limits checked on 31 December 2026. Usage figures are estimates until the load t
 | Supabase data sent | 5 GB a month | Below 1 GB | Yes |
 | Supabase monthly users | 50,000 | About 1700 | Yes |
 | Supabase server | Shared CPU, 500 MB memory | Light, but bursts are a risk | **Load test** |
-| Vercel requests | 1,000,000 a month | About 500,000 | **Watch closely** |
+| Vercel requests | 1,000,000 a month | About 510,000 | **Watch closely** |
 | Vercel data sent | 100 GB a month | Below 10 GB | Yes |
 
 Sources: [Supabase pricing](https://supabase.com/pricing), [Realtime limits](https://supabase.com/docs/guides/realtime/limits), [Vercel Hobby plan](https://vercel.com/docs/plans/hobby)
 
-**Vercel requests** is the tightest limit. If 300 of 1500 phones are on screen at any time and each checks once a minute, 24 hours makes about 432,000 requests. If all 1500 stayed on screen all day it would be 2.1 million, which is over the limit, and Vercel can then block the site for up to 30 days. Two controls:
-- Phones check only while the app is on screen.
-- An admin can raise `feed_seconds` during the event, and every phone slows down.
+**Vercel requests** is the tightest limit. The estimate uses requests counted in a real browser:
 
-Do the load test at least 31 days before the event, or on a separate project, so it does not use up the event's allowance.
+| Use | Requests |
+|---|---|
+| First visit of 1700 people, about 60 files each, then kept on the phone | 100,000 |
+| 20 more visits each, 3 to 4 requests | 120,000 |
+| Shared feed for 24 hours, with 300 phones on screen, every 90 seconds | 290,000 |
+
+If all 1500 phones stayed on screen all day, the feed alone would use 1.4 million. That is over the limit, and Vercel can then block the site for up to 30 days. The controls:
+- Phones check only while the app is on screen.
+- Admins can raise **Settings > Check for updates every** during the event, and every phone slows down.
+- Links do not load other screens in advance (`prefetch={false}`). Before this change, a visit used about 13 requests.
 
 ## Login without paid email
 
@@ -68,10 +75,6 @@ Participants must register with the Google account they will use to log in.
 
 ## Load test
 
-Run `tests/load/checkin.k6.js` against a separate project, never the live one.
-
-- 2000 simulated users open the app within 10 seconds
-- 10 scanners sync batches for 15 minutes
-- Pass: under 1% errors, and 95% of requests under 800 ms
+See [load-testing.md](load-testing.md). It passed with the real Supabase services on one computer. It still has to pass on the free online plans.
 
 **If the test fails on free plans**, the choices are fewer features on the day, or Supabase Pro for one month (from $25). That decision belongs to the organisers, so test early enough to make it.

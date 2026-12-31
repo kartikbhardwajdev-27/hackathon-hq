@@ -2,7 +2,14 @@
 
 A PWA to run CodeZen's February 2027 hackathon: registration, QR passes, attendance, room allotment, timers, breaks, rest periods, duty rotation, announcements, help desk and judging. Designed for **1500+ participants**, with a load target of 2000, on the **free plans** of Supabase and Vercel.
 
-**Status:** architecture stage. The database schema and core logic are in place. The screens are placeholders.
+**Status:** built and tested. Next: the load test on the free online plans, and a trial run on campus.
+
+| Start here | |
+|---|---|
+| [docs/setup.md](docs/setup.md) | Create the project, Google sign-in, going online, event checklist |
+| [docs/load-testing.md](docs/load-testing.md) | Demo data, tests and load tests |
+| [docs/scaling.md](docs/scaling.md) | How 1500+ people fit on free plans |
+| [docs/blind-spots.md](docs/blind-spots.md) | Risks, and decisions for the organisers |
 
 ## Architecture
 
@@ -47,56 +54,50 @@ flowchart TB
   FEED["<b>Shared feed</b><br/>one copy on Vercel for 1500+ phones"]
   DB -->|"asked about twice a minute"| FEED
   RT -.->|"instant: overdue rests, duty, emergencies"| APP
-  FEED -.->|"every minute: announcements, schedule, team alarms"| APP
+  FEED -.->|"every 90 seconds: announcements, schedule, team alarms"| APP
 ```
 
 | Layer | Choice | Why |
 |---|---|---|
-| App | Next.js PWA, TypeScript | One codebase for phones and laptops, no app store |
-| Hosting | Vercel | Static screens come from a CDN, API routes scale out |
-| Database | Supabase Postgres | Relational data, with access rules enforced in the database |
-| Login | Supabase Auth with Google | No paid email needed. Five roles: participant, volunteer, judge, coordinator, admin |
+| App | Next.js, TypeScript, Tailwind CSS | One installable web app for phones and laptops |
+| Hosting | Vercel | Every screen is a static file from a CDN. Only a few small API routes run code |
+| Database | Supabase Postgres | The app talks to it directly, and the database checks every request |
+| Login | Supabase Auth with Google | No paid email needed. The role comes from the staff list, never from the user |
 | Staff alerts | Supabase Realtime | Instant, for about 100 staff. The free plan allows 200 connections |
 | Participant updates | Shared feed on Vercel's CDN | 1500+ phones cost Supabase about 2 requests a minute |
 
-## Modules
+## What each role can do
 
-| Module | What it does | Code | Phase |
-|---|---|---|---|
-| Registration and teams | Import participants, group them into teams | `app/(participant)/team`, `supabase/migrations` | 1 |
-| QR passes | Signed QR that a scanner can verify without internet | `modules/passes` | 1 |
-| Attendance | Gate, room and meal scans, both in and out | `modules/attendance`, `app/api/scans/sync` | 1 |
-| Room allotment | Fits whole teams into rooms by capacity | `modules/rooms`, `app/api/rooms/allocate` | 1 |
-| Time and breaks | Event timer, schedule, list of people outside for too long | `modules/schedule`, `app/api/time` | 1 |
-| Rest periods | 2-hour limit, gap between rests, overdue alerts, team alarm | `modules/rests`, `supabase/migrations/0004_rest_and_duty.sql` | 1 |
-| Duty rotation | Fair rota, check-in, handover, swaps | `modules/duty`, `app/api/duty/generate` | 1 |
-| Announcements | Reach every open app in about 1 to 2 minutes | `app/api/announcements`, `app/api/feed`, `lib/feed.ts` | 1 |
-| Organiser dashboard | Headcount, rooms, open issues | `app/(admin)/admin` | 1 |
-| Help desk | Teams raise a ticket, their room's coordinator picks it up. Emergencies also alert admins | `app/(participant)/help` | 2 |
-| Submissions and judging | Project links, scores, ranking | `modules/judging`, `app/(judge)/judging` | 2 |
-| Certificates | Generated from attendance records | not started | 3 |
+| Role | Screens |
+|---|---|
+| Participant | Now (room, news, schedule), Pass, Team and project submission, Rest, Help |
+| Volunteer | Scan by camera or name, Duty |
+| Coordinator, mentor, teacher | My room (rests, alarms, who is outside, help requests), Duty with check-in, handover and swaps |
+| Judge | Assigned projects and scoring |
+| Admin | Overview, People and staff, Printed badges, Rooms, Duty rota, Help desk, Announcements, Schedule, Judging and results, Scan, Settings |
 
 ## Main flows
 
 **Entry**
 1. The participant shows the QR pass on their phone, or a printout.
 2. The volunteer's app checks the signature on the device.
-3. The scan is saved on the device, then synced in a batch to `/api/scans/sync`.
+3. The scan is saved on the device, then sent to the database in batches.
 4. Postgres ignores a scan it already has, so retries are safe.
 
 **Rooms**
 1. An admin enters rooms and capacities, then runs the allotment.
-2. `modules/rooms/allocate.ts` places the largest teams first and never splits a team.
-3. Postgres checks every capacity again and saves the whole plan, or none of it.
+2. `modules/rooms/allocate.ts` places the largest teams first and never splits a team. Teams that already have a room keep it.
+3. The admin sees the result before saving it.
+4. Postgres checks every capacity again and saves the whole plan, or none of it.
 
 **Breaks**
 1. Scanning out at a gate starts the break. Scanning in ends it.
-2. The `participants_outside` view shows who is outside and for how long.
+2. The room screen and the overview show who is outside, for how long, and who is over the break limit.
 
 **Rest**
 1. The coordinator on duty in the room logs the rest. The database checks the first-rest time, the gap and the room.
 2. The student's open app counts down by itself and reminds them at 1h45.
-3. At 2 hours the coordinator is notified instantly and presses the alarm. Teammates' open apps ring within about 1 to 2 minutes.
+3. At 2 hours the coordinator is notified instantly and presses the alarm. Teammates' open apps ring within about 2 minutes.
 4. If it is still open 15 minutes later, the admins are told.
 
 **Duty rotation**
@@ -131,7 +132,7 @@ Working, limits and the load test plan: [docs/scaling.md](docs/scaling.md).
 |---|---|---|
 | Admin | Everyone and everything | Manage the event. Cannot edit past rests, scans, scores or history |
 | Coordinator, mentor, teacher | The room they are on duty in, only during that duty | Log rests, ring the alarm, handle tickets, hand over |
-| Volunteer | Their own shifts and checkpoint | Scan passes, search a name at the gate |
+| Volunteer | Their own shifts and checkpoint | Scan passes, and search a name while on duty |
 | Judge | The teams assigned to them | Score those teams |
 | Participant | Their own team | Submit, ask for help, see their own rest |
 
@@ -144,29 +145,38 @@ Risks we planned for, and decisions still open: [docs/blind-spots.md](docs/blind
 ## Folder structure
 
 ```
-app/          screens by role, and API routes
-modules/      core logic, independent of the UI
-lib/          Supabase clients
-public/       service worker
-supabase/     database migrations
-tests/        unit, database and load tests
-docs/         scaling and blind spots
+app/                 screens and API routes, one folder per address
+components/ui/       buttons, fields, dialogs and other building blocks
+components/layout/   the frame around every screen
+modules/             one folder per feature: its data, logic and larger parts
+lib/                 shared helpers: Supabase, errors, time, offline storage
+supabase/migrations/ the whole database: tables, access rules, functions
+scripts/             pass keys, demo data, load test
+tests/               unit, database and browser tests
+docs/                setup, scaling, load testing, blind spots
 ```
+
+**Where to change what**
+- A rule, such as who can do something: `supabase/migrations`. Once the project is online, add a new file instead of editing an old one.
+- A screen: `app/(app)/...`, and the feature's folder in `modules`.
+- Colours and type: `app/globals.css`.
 
 ## Run locally
 
 ```bash
 npm install
-cp .env.example .env.local   # add your Supabase keys
+cp .env.example .env.local   # then add your Supabase URL and publishable key
+npm run keys
 npm run dev
-npm test
 ```
+
+Run `npm run check` before every push.
 
 ## Plan to event day
 
 | When | Goal |
 |---|---|
-| Early January | Login, participant import, QR passes, scanner |
-| Mid January | Rooms, rests, duty rotation, schedule, timer, announcements, dashboard |
-| Late January | Help desk, judging, push notifications, security review, load test with 2000 simulated users |
+| Early January | Test project online, Google sign-in, load test on the free plans |
+| Mid January | Feedback from the organisers, push notifications for locked phones |
+| Late January | Security review, second load test, import of real registrations |
 | Early February | Trial run on campus Wi-Fi with real volunteers, then freeze features |

@@ -1,0 +1,134 @@
+@import "tailwindcss";
+@import "@fontsource-variable/archivo/wdth.css";
+
+/*
+  Wayfinding look: dark sign boards, one marigold marker for "now", and plain
+  surfaces. Colour always means a state:
+    ok = inside    rest = resting    out = outside or a warning    late = act now
+*/
+:root {
+  color-scheme: light;
+  --ground: #edf0f5;
+  --surface: #ffffff;
+  --sunk: #e2e7ef;
+  --line: #c9d1de;
+  --ink: #172038;
+  --muted: #505b76;
+  --board: #172038;
+  --board-line: #35415f;
+  --on-board: #ffffff;
+  --on-board-muted: #b4bfd8;
+  --marigold: #ffb81c;
+  --ok: #08694a;
+  --ok-soft: #d4efe3;
+  --rest: #3f4bbd;
+  --rest-soft: #e0e4fb;
+  --out: #7c4a00;
+  --out-soft: #fcebc8;
+  --late: #b42718;
+  --late-soft: #fbdfda;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ground: #101729;
+    --surface: #19223a;
+    --sunk: #0b1120;
+    --line: #36425f;
+    --ink: #eef2fa;
+    --muted: #a7b2cb;
+    --board: #0b1120;
+    --board-line: #36425f;
+    --ok: #63d6a9;
+    --ok-soft: #123a30;
+    --rest: #b1b8ff;
+    --rest-soft: #2a3168;
+    --out: #ffc969;
+    --out-soft: #46330f;
+    --late: #ff9c8f;
+    --late-soft: #521f1d;
+  }
+}
+
+@theme inline {
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-sunk: var(--sunk);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-board: var(--board);
+  --color-board-line: var(--board-line);
+  --color-on-board: var(--on-board);
+  --color-on-board-muted: var(--on-board-muted);
+  --color-marigold: var(--marigold);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-rest: var(--rest);
+  --color-rest-soft: var(--rest-soft);
+  --color-out: var(--out);
+  --color-out-soft: var(--out-soft);
+  --color-late: var(--late);
+  --color-late-soft: var(--late-soft);
+  --radius-control: 6px;
+  --radius-panel: 10px;
+}
+
+@layer base {
+  body {
+    @apply bg-ground font-sans text-ink antialiased;
+    min-height: 100dvh;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  button,
+  [role="button"],
+  select {
+    cursor: pointer;
+  }
+  :disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 3px solid var(--marigold);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--ink);
+  }
+  dialog::backdrop {
+    background: rgb(11 17 32 / 0.6);
+  }
+}
+
+/* Clocks and headline numbers use the wide cut of the typeface, like a departure board. */
+@utility figures {
+  font-variant-numeric: tabular-nums;
+  font-stretch: 112%;
+  letter-spacing: -0.01em;
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* biome-ignore-start lint/complexity/noImportantStyles: this must win over every animation */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: end */
+
+@media print {
+  body {
+    background: #fff;
+    color: #000;
+  }
+}

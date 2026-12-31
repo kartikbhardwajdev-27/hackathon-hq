@@ -1,13 +1,23 @@
 import type { MetadataRoute } from "next";
 
-// Icons still need to be added before phones will offer to install the app.
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Hackathon HQ",
     short_name: "Hackathon HQ",
+    description: "Pass, room, schedule, rest and duty for the CodeZen hackathon.",
     start_url: "/",
     display: "standalone",
-    background_color: "#ffffff",
-    theme_color: "#111827",
+    background_color: "#172038",
+    theme_color: "#172038",
+    icons: [
+      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+      {
+        src: "/icons/icon-maskable-512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
+      },
+    ],
   };
 }

@@ -6,20 +6,47 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "vitest run"
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build",
+    "test:browser": "playwright test",
+    "keys": "node scripts/make-keys.ts",
+    "demo": "node --env-file=.env.local scripts/demo.ts",
+    "demo:clear": "node --env-file=.env.local scripts/demo.ts --clear",
+    "load-test": "node --env-file=.env.local scripts/load-test.ts"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "^6.0.2",
     "@supabase/supabase-js": "^2.121.0",
+    "@tanstack/query-sync-storage-persister": "^5.109.0",
+    "@tanstack/react-query": "^5.109.0",
+    "@tanstack/react-query-persist-client": "^5.109.0",
+    "lucide-react": "^1.98.0",
     "next": "^16.5.3",
+    "papaparse": "^5.7.2",
+    "qr-scanner": "^1.4.2",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
     "@electric-sql/pglite": "^0.6.4",
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.12",
+    "@types/papaparse": "^5.5.3",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
-  }
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "type": "module"
 }
